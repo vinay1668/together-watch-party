@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Together connection test</title><link rel="stylesheet" href="styles/diagnostics.css"></head><body><main>
+<p class="eyebrow">TOGETHER · CONNECTION TEST</p><h1>Let’s test the connection.</h1><p>This creates two temporary peers in this browser. It tests real WebRTC, room authentication, data transfer, synthetic audio/video, playback-control messages, and public-service pairing. Your microphone and camera stay off. Your saved room is not used.</p>
+<button id="run">Run connection tests</button><button id="copy" disabled>Copy report</button><p id="status" role="status">Ready. Keep this tab open while the tests run.</p><pre id="report" aria-live="polite"></pre>
+<p>A passing test checks this browser and its network path. It cannot prove that two different devices, remote networks, or Netflix/Hotstar players work. A failed step helps identify the problem.</p>
+</main><script type="module" src="src/diagnostics.js"></script></body></html>

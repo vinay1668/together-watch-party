@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Together · a room for two</title><link rel="stylesheet" href="styles/room.css">
+</head>
+<body>
+<div class="app">
+  <main>
+    <header class="topbar"><button id="room-nav" class="wordmark" aria-label="Together home"><span class="brand-mark">t<span>•</span></span>together<span class="brand-period">.</span></button><span class="connection-badge" id="connection-badge"><i></i><span>OFFLINE</span></span><div class="header-tools"><button id="float-camera" class="icon-button" title="Float camera" aria-label="Float camera" data-icon="pip"></button><button id="settings-open" class="icon-button" title="Settings" aria-label="Settings" data-icon="settings"></button><button id="collapse-panel" class="icon-button" title="Collapse sidebar" aria-label="Collapse sidebar" data-icon="chevron"></button></div><span id="rail-initial" hidden>Y</span></header>
+    <section class="intro" id="intro"><div class="eyebrow"><span class="sparkle">✦</span> YOUR LITTLE WATCH ROOM</div><h1>A little <span>closer.</span></h1><p>Same movie. Same moment. Your person.</p></section>
+    <section class="room-card" aria-label="Room connection">
+      <div class="section-heading"><span><span class="tiny-dot"></span> Make room for two</span><button id="copy-code" class="text-button" disabled>Copy code</button></div>
+      <div id="setup">
+        <label class="sr-only" for="display-name">Your name</label><input id="display-name" maxlength="40" autocomplete="nickname" placeholder="Your name" class="name-input">
+        <label class="field-label" for="room-code">SIX-DIGIT JOIN CODE</label>
+        <div class="code-field"><input id="room-code" type="text" inputmode="numeric" maxlength="7" placeholder="123 456" spellcheck="false" autocomplete="off" aria-label="Six-digit join code"><button id="show-code" class="icon-button" aria-label="About join codes"><span data-icon="eye"></span></button></div>
+        <div class="role-picker" aria-label="Your role"><button id="role-host" class="selected" aria-pressed="true">I’m hosting</button><button id="role-guest" aria-pressed="false">I’m joining</button></div>
+        <button id="connect" class="primary-button">Open our room <span>↗</span></button>
+        <p class="microcopy" id="role-hint">Send your code once. Your friend pastes it and chooses “I’m joining”.</p>
+      </div>
+      <div id="connected-room" hidden><div class="connected-row"><span id="room-label">A little space for us</span><button id="disconnect" class="text-button danger">Leave room</button></div></div>
+      <div id="join-number-card" class="join-number-card" hidden><span class="field-label">YOUR JOIN CODE</span><strong id="join-number"></strong><p id="join-number-note"></p></div>
+      <section id="join-request" class="join-request" aria-live="polite" hidden><strong><span id="request-name"></span> wants to join</strong><p>Names can be copied. Ask your friend to read their check value over your other call:</p><code id="request-check"></code><label class="check-row"><input id="check-compared" type="checkbox">I compared it with my friend and it matches</label><div class="manual-actions"><button id="approve-guest" class="small-button" disabled>Approve friend</button><button id="reject-guest" class="text-button danger">Decline</button></div></section>
+      <section id="guest-check-card" class="join-request" aria-live="polite" hidden><strong>Read this check to your host</strong><code id="guest-check"></code><p>This identifies this connection. Wait for the host to approve before entering.</p></section>
+      <p class="connection-status" id="connection-status" role="status">Ready for movie night.</p><details class="connection-tools"><summary>Connection help</summary><pre id="connection-detail">No connection attempt yet.</pre><div class="manual-actions"><button id="run-diagnostics" class="small-button">Run connection test</button><button id="retry-connect" class="small-button">Retry connection</button><button id="copy-diagnostics" class="small-button">Copy connection log</button></div></details>
+    </section>
+    <section class="call-section" aria-label="Voice and camera">
+      <div class="section-heading"><span>On the couch <span class="subtle" id="people-count">1 / 2</span></span><span class="latency" id="latency">VOICE FIRST</span></div>
+      <div class="camera-stage" id="camera-stage">
+        <video id="remote-video" autoplay playsinline muted hidden></video>
+        <audio id="remote-audio" autoplay></audio>
+        <div class="camera-placeholder" id="remote-placeholder"><div class="orbit"><div class="friend-avatar" id="friend-avatar">♡</div></div><span id="friend-caption">A seat for your favorite person</span><small id="friend-subcaption">Voice on. World off.</small></div>
+        <span class="stage-label"><i id="remote-speaking"></i><span id="friend-label">Your person</span><span id="remote-media-label"></span></span>
+        <div class="self-preview"><video id="local-video" autoplay playsinline muted hidden></video><span id="local-avatar">Y</span><span class="self-label">you <i id="local-speaking"></i></span></div>
+        <div id="stage-reactions" aria-live="polite"></div>
+      </div>
+      <button id="enable-playback" class="playback-unlock" hidden>Tap to hear your friend</button>
+      <div class="call-controls">
+        <button id="mic" class="control-button" aria-label="Enable microphone" aria-pressed="false"><span data-icon="mic"></span><small>Mic off</small></button>
+        <button id="camera" class="control-button" aria-label="Enable camera" aria-pressed="false"><span data-icon="camera"></span><small>Camera</small></button>
+        <button id="deafen" class="control-button" aria-label="Deafen" aria-pressed="false"><span data-icon="headphones"></span><small>Deafen</small></button>
+        <button id="ptt" class="control-button" aria-label="Enable push to talk" aria-pressed="false"><span data-icon="keyboard"></span><small>Push to talk</small></button>
+      </div>
+      <button id="talk" class="talk-button" hidden>Hold to talk · or hold Space here</button>
+    </section>
+    <section class="player-card" aria-label="Playback synchronization">
+      <div class="section-heading"><span>Now watching</span><label class="switch-label"><input id="sync-enabled" type="checkbox" checked><span>Sync</span></label></div>
+      <details class="manual-player"><summary>Change video tab manually</summary><div class="attach-row"><select id="video-tabs" aria-label="Choose a video tab"><option value="">Choose a video tab…</option></select><button id="refresh-tabs" class="icon-button" aria-label="Refresh tabs"><span data-icon="refresh"></span></button><button id="attach" class="small-button">Attach</button></div>
+      </details><div id="player-title" class="player-title">Your movie finds its way here.</div>
+      <div class="player-bottom"><span id="sync-status" role="status">Host a video or join with your friend’s code</span><div class="player-buttons"><button id="back-ten" aria-label="Back ten seconds">−10</button><button id="play-pause" aria-label="Play or pause"><span data-icon="play"></span></button><button id="resync" aria-label="Resynchronize"><span data-icon="sync"></span></button></div></div>
+      <button id="open-friend-video" class="text-button" hidden>Open your friend’s video ↗</button>
+    </section>
+    <section class="social" aria-label="Chat and reactions">
+      <div class="social-tabs" role="tablist" aria-label="Room activities">
+        <button class="selected" role="tab" id="tab-chat" aria-controls="panel-chat" aria-selected="true" data-panel="chat"><span data-icon="chat"></span><span>Chat <span id="unread" hidden>0</span></span></button>
+        <button role="tab" id="tab-reactions" aria-controls="panel-reactions" aria-selected="false" data-panel="reactions"><span data-icon="smile"></span><span>React</span></button>
+        <button role="tab" id="tab-sounds" aria-controls="panel-sounds" aria-selected="false" data-panel="sounds"><span data-icon="sound"></span><span>Sounds</span></button>
+        <button role="tab" id="tab-gifs" aria-controls="panel-gifs" aria-selected="false" data-panel="gifs"><span data-icon="gif"></span><span>GIFs</span></button>
+      </div>
+      <div role="tabpanel" id="panel-chat" aria-labelledby="tab-chat"><div class="messages" id="messages" aria-live="polite"><div class="chat-welcome"><span>✦</span><p>Your running commentary<br>starts here.</p><small>Messages stay in this session.</small></div></div></div>
+      <div role="tabpanel" id="panel-reactions" aria-labelledby="tab-reactions" hidden><p class="panel-hint">Big feelings. Right over the movie.</p><div id="emoji-grid" class="emoji-grid"></div></div>
+      <div role="tabpanel" id="panel-sounds" aria-labelledby="tab-sounds" hidden><div class="panel-heading"><p class="panel-hint">For the perfectly timed interruption.</p><button id="upload-sound" class="text-button">+ Add clip</button></div><div id="sound-grid" class="sound-grid"></div><input id="sound-file" type="file" accept="audio/mpeg,audio/wav,audio/ogg,audio/webm" hidden></div>
+      <div role="tabpanel" id="panel-gifs" aria-labelledby="tab-gifs" hidden><div class="panel-heading"><p class="panel-hint">A whole mood, without a word.</p><button id="upload-gif" class="text-button">+ Upload</button></div><label class="sr-only" for="gif-search">Search your GIFs</label><input id="gif-search" class="search-input" placeholder="Find a mood…" type="search"><div id="gif-grid" class="gif-grid"></div><form id="gif-url-form" class="gif-url-form"><input id="gif-url" placeholder="Or paste a direct .gif / .webp URL" type="url" aria-label="GIF URL"><button class="small-button">Send</button></form><input id="gif-file" type="file" accept="image/gif,image/webp" hidden></div>
+      <form id="chat-form" class="composer"><input id="chat-input" placeholder="Say something nice…" maxlength="2000" autocomplete="off" aria-label="Message"><button type="submit" aria-label="Send message" data-icon="send"></button></form>
+    </section>
+    <footer><span class="tiny-dot"></span><span id="footer-status">A private room, made for two.</span><span>✦</span></footer>
+  </main>
+</div>
+<dialog id="settings-dialog"><div class="dialog-heading"><div><div class="eyebrow">MAKE YOURSELF AT HOME</div><h2>Room settings</h2></div><button id="settings-close" class="icon-button" aria-label="Close settings"><span data-icon="close"></span></button></div>
+  <label class="field-label" for="mic-device">MICROPHONE</label><select id="mic-device"><option value="">System default</option></select><p class="settings-help">Voice uses Opus, echo cancellation and noise suppression. Headphones help keep the movie out of your mic.</p>
+  <label class="field-label" for="friend-volume">FRIEND’S VOLUME <output id="volume-value">100%</output></label><input id="friend-volume" type="range" min="0" max="100" value="100">
+  <label class="field-label" for="sound-volume">SOUNDBOARD VOLUME <output id="sound-value">35%</output></label><input id="sound-volume" type="range" min="0" max="100" value="35">
+  <label class="check-row"><input id="soundboard-enabled" type="checkbox" checked> Play incoming soundboard clips</label>
+  <label class="check-row"><input id="cues-enabled" type="checkbox" checked> Join, leave and mute sounds</label>
+  <label class="check-row"><input id="ducking-enabled" type="checkbox" checked> Lower movie volume while my friend speaks</label>
+  <label class="field-label" for="pairing-mode">PAIRING</label><select id="pairing-mode"><option value="auto">Same room code · public rendezvous</option><option value="manual">Manual invitation / reply · no rendezvous</option></select><p class="settings-help">Automatic pairing uses the public PeerServer service. Voice, video and messages travel over encrypted WebRTC. Direct connections can fail on restrictive networks.</p>
+  <details><summary>Manual invitation / reply</summary><p class="settings-help">Manual mode uses the private invitation key, not the six-digit doorbell.</p><button id="manual-key-copy" class="small-button">Copy private invitation key</button><input id="manual-key" type="password" autocomplete="off" placeholder="Private key from host" aria-label="Manual private invitation key"><button id="manual-key-import" class="small-button">Save private invitation</button><p class="settings-help">Choose manual pairing, open the room, then: host creates invitation → friend imports it → friend copies reply → host imports reply. Both still use the same room code.</p><button id="manual-create" class="small-button">Create invitation (host)</button><label class="sr-only" for="manual-token">Invitation or reply</label><textarea id="manual-token" rows="3" placeholder="Paste an invitation / reply here, or copy the generated one"></textarea><div class="manual-actions"><button id="manual-copy" class="small-button">Copy</button><button id="manual-import" class="small-button">Import invitation / reply</button></div></details>
+  <details><summary>Optional TURN relay</summary><p class="settings-help">Only needed if direct connections fail. Supply your own short-lived TURN credentials. Saved on this device, never included in the ZIP.</p><label class="field-label" for="turn-url">TURN URL</label><input id="turn-url" placeholder="turns:your-relay.example:5349"><label class="field-label" for="turn-user">USERNAME</label><input id="turn-user" autocomplete="off"><label class="field-label" for="turn-password">CREDENTIAL</label><input id="turn-password" type="password" autocomplete="off"></details>
+  <div class="settings-actions"><button id="reopen-invite" class="small-button">Open a fresh join code</button><button id="new-room" class="text-button danger">New private room · revoke saved invitations</button><button id="settings-save" class="primary-button">Save settings</button></div><p class="settings-help">Pairing and relay changes apply next time you connect.</p>
+</dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+<script type="module" src="src/app.js"></script>
+</body></html>

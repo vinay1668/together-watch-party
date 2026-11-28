@@ -1,0 +1,67 @@
+{
+  "manifest_version": 3,
+  "name": "Together \u2014 a room for two",
+  "version": "0.5.0",
+  "description": "Watch in sync with your person. Private voice, camera, chat, reactions and a soundboard.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "storage",
+    "tabs",
+    "activeTab",
+    "scripting"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Open Together",
+    "default_icon": {
+      "16": "assets/icons/16.png",
+      "32": "assets/icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icons/16.png",
+    "32": "assets/icons/32.png",
+    "48": "assets/icons/48.png",
+    "128": "assets/icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.youtube.com/*",
+        "https://*.netflix.com/*",
+        "https://*.hotstar.com/*",
+        "https://*.jiohotstar.com/*"
+      ],
+      "js": [
+        "src/player.js",
+        "src/dock.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' wss://0.peerjs.com; img-src 'self' data: blob: https:; media-src 'self' blob: data:; style-src 'self';"
+  },
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://*.netflix.com/*",
+    "https://*.hotstar.com/*",
+    "https://*.jiohotstar.com/*"
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "room.html"
+      ],
+      "matches": [
+        "https://*.youtube.com/*",
+        "https://*.netflix.com/*",
+        "https://*.hotstar.com/*",
+        "https://*.jiohotstar.com/*"
+      ]
+    }
+  ]
+}

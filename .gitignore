@@ -1,0 +1,23 @@
+dist/
+node_modules/
+.venv/
+test-results/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.DS_Store
+*.pem
+*.key
+*.log
+# Local browser profiles, recordings, credentials and diagnostics
+playwright-report/
+browser-profiles/
+profiles/
+*.har
+*.webm
+*.sqlite
+*.sqlite3
+*.db
+*.crx
