@@ -17,7 +17,7 @@ networks may require a separately configured TURN relay.
 **Desktop Brave is tested. Chromium-based browser support may vary.** There is no
 Chrome Web Store listing; install the unpacked extension on both devices.
 
-1. Open **Releases** on this repository and download `together-0.5.0.zip` from the
+1. Open **Releases** on this repository and download `together-0.6.0.zip` from the
    latest release's **Assets**. Extract it into a permanent folder.
 2. In Brave, open `brave://extensions` and enable **Developer mode**.
 3. Click **Load unpacked** and choose the extracted **Together** folder containing
@@ -49,6 +49,12 @@ names and network metadata. Occupied numbers are replaced automatically, and
 invitations lock after approval. Previously approved devices can reconnect using
 saved private invitations. **New private room** revokes those saved invitations.
 
+Either person can select another supported video; the other tab follows while
+voice, camera and chat stay in the same call. Once connected, **Watch & chat**
+focuses on cameras and messages. **Room** holds invitations and diagnostics.
+Use **Leave** in Room to end the call: closing a video tab keeps it active.
+Camera settings offer a device selector, and camera failures do not mute voice.
+
 See the [step-by-step guide](docs/INSTALL.md) for updates, permissions, manual
 pairing, fullscreen behavior and troubleshooting.
 
@@ -79,7 +85,7 @@ Each person streams their own copy and needs access to the same title. Together
 controls players; it does not share subscriptions, redistribute films or bypass
 DRM. Different ads, episode editions and player changes can affect sync. Login and
 autoplay restrictions can require a local click. Native fullscreen video cannot
-show a DOM sidebar; theater mode works best. Page handoff briefly reconnects.
+show a DOM sidebar; theater mode works best. Video navigation keeps the existing call alive.
 
 Direct WebRTC connections do not work on every network. Public signaling can be
 unavailable, and there is no supplied TURN relay. Voice quality depends on devices

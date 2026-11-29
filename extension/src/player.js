@@ -129,4 +129,5 @@
     })().then(reply).catch(e => reply({ ok:false, error:e.message }));
     return true;
   });
+  chrome.runtime.sendMessage({target:'dock-service',type:'player-ready'}).catch(()=>{});
 })();

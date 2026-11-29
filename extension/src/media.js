@@ -1,15 +1,22 @@
+export function captureError(error,kind){
+ const label=kind==='video'?'Camera':'Microphone';
+ const suffix=kind==='video'?' Your microphone can keep working.':'';
+ const text={NotFoundError:`${label} not found. Choose an available ${label.toLowerCase()} in settings.`,NotAllowedError:`${label} permission is blocked. Allow it for Together in Brave.`,NotReadableError:`${label} is busy or unavailable. Close other apps using it and retry.`,OverconstrainedError:`The selected ${label.toLowerCase()} or capture setting is unavailable. Try system default.`}[error.name]||`${label} could not start: ${error.message}`;
+ return new Error(text+suffix);
+}
 export class MediaController extends EventTarget {
   constructor(transport) {
     super(); this.transport = transport; this.local = new MediaStream(); this.muted = true; this.deafened = false;
-    this.pushToTalk = false; this.talking = false; this.streams = []; this.levels = {};
+    this.pushToTalk = false; this.talking = false; this.streams = []; this.levels = {};this.captureGeneration=0;
   }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, {detail})); }
   async enableMic(deviceId = '') {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+    const generation=this.captureGeneration;let stream;try{stream=await navigator.mediaDevices.getUserMedia({ audio: {
       echoCancellation:true, noiseSuppression:true, autoGainControl:true,
       channelCount:{ ideal:1 }, sampleRate:{ ideal:48000 }, latency:{ ideal:.01 },
       ...(deviceId ? {deviceId:{exact:deviceId}} : {})
-    }, video:false });
+    }, video:false });}catch(e){throw captureError(e,'audio');}
+    if(generation!==this.captureGeneration){stream.getTracks().forEach(t=>t.stop());throw new Error('Microphone request cancelled.');}
     const track = stream.getAudioTracks()[0];
     const old = this.local.getAudioTracks()[0];
     track.enabled = !this.deafened && (!this.pushToTalk || this.talking);
@@ -21,18 +28,27 @@ export class MediaController extends EventTarget {
     track.onended = () => { this.muted = true; this.emit('change'); };
     this.meter(stream, 'local'); this.emit('change'); return stream;
   }
-  async toggleCamera() {
-    const old = this.local.getVideoTracks()[0];
-    if (old) { this.local.removeTrack(old); await this.transport.setTrack('video', null); old.stop(); }
-    else {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio:false, video:{ width:{ideal:640,max:640}, height:{ideal:360,max:360}, frameRate:{ideal:20,max:20}, facingMode:'user' } });
-      const track = stream.getVideoTracks()[0];
-      try { await this.transport.setTrack('video', track); }
-      catch (error) {track.stop();throw error;}
-      this.local.addTrack(track);
-      track.onended = () => { this.local.removeTrack(track); this.transport.setTrack('video', null); this.emit('change'); };
-    }
+  async enableCamera(deviceId=''){
+    const generation=this.captureGeneration;let stream;
+    try{
+      try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{width:{ideal:640},height:{ideal:360},frameRate:{ideal:20},...(deviceId?{deviceId:{exact:deviceId}}:{})}});}
+      catch(e){if(e.name!=='OverconstrainedError'||e.constraint==='deviceId')throw e;stream=await navigator.mediaDevices.getUserMedia({audio:false,video:deviceId?{deviceId:{exact:deviceId}}:true});}
+    }catch(e){throw captureError(e,'video');}
+    if(generation!==this.captureGeneration){stream.getTracks().forEach(t=>t.stop());throw new Error('Camera request cancelled.');}
+    const track=stream.getVideoTracks()[0],old=this.local.getVideoTracks()[0];
+    if(!track){stream.getTracks().forEach(t=>t.stop());throw new Error('Camera returned no video track. Your microphone can keep working.');}
+    try{await this.transport.setTrack('video',track);}catch(e){track.stop();throw e;}
+    if(old)this.local.removeTrack(old);this.local.addTrack(track);old?.stop();
+    track.onended=()=>{
+      this.local.removeTrack(track);this.transport.setTrack('video',null).catch(()=>{});
+      this.emit('error',{kind:'video',message:'Camera stopped or disconnected. Your microphone can keep working. Select a camera and retry.'});this.emit('change');
+    };
     this.emit('change');
+  }
+  async toggleCamera(){
+    const old=this.local.getVideoTracks()[0];
+    if(!old||old.readyState!=='live'){if(old)this.local.removeTrack(old);return this.enableCamera(this.cameraDeviceId);}
+    await this.transport.setTrack('video',null);this.local.removeTrack(old);old.stop();this.emit('change');
   }
   updateMic() {
     const track = this.local.getAudioTracks()[0];
@@ -64,7 +80,7 @@ export class MediaController extends EventTarget {
     } catch { /* Meter failure must never stop voice. */ }
   }
   stop() {
-    this.local.getTracks().forEach(t => t.stop()); this.local = new MediaStream();
+    this.captureGeneration++;this.local.getTracks().forEach(t => t.stop()); this.local = new MediaStream();
     this.transport.tracks = {}; this.muted = true;
     clearInterval(this.meterTimer); this.meterTimer = null;
     this.audioContext?.close(); this.audioContext = null; this.levels = {}; this.emit('change');

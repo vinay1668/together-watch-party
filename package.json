@@ -1,15 +1,17 @@
 {
   "name": "together-watch-room",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "A private two-person watch party browser extension",
   "license": "MIT",
   "scripts": {
-    "test": "node tests/core.test.js && node tests/sync.test.js && node tests/transport.test.js && node tests/invites.test.js",
+    "test": "node tests/core.test.js && node tests/sync.test.js && node tests/media.test.js && node tests/transport.test.js && node tests/invites.test.js",
     "check": "python3 scripts/check.py",
     "package": "python3 scripts/package.py",
     "test:browser": "python3 tests/sidebar.py"
   },
-  "engines": {"node": ">=22"}
+  "engines": {
+    "node": ">=22"
+  }
 }

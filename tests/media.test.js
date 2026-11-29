@@ -1,0 +1,15 @@
+import {assert,equal,test,done} from './harness.js';
+class Track {constructor(kind){this.kind=kind;this.readyState='live';this.enabled=true;}stop(){this.readyState='ended';}}
+class Stream {constructor(tracks=[]){this.tracks=[...tracks];}getTracks(){return [...this.tracks];}getAudioTracks(){return this.tracks.filter(t=>t.kind==='audio');}getVideoTracks(){return this.tracks.filter(t=>t.kind==='video');}addTrack(t){this.tracks.push(t);}removeTrack(t){this.tracks=this.tracks.filter(v=>v!==t);}}
+globalThis.MediaStream=Stream;
+const {MediaController,captureError}=await import('../extension/src/media.js');
+let capture;
+Object.defineProperty(globalThis,'navigator',{value:{mediaDevices:{getUserMedia:c=>capture(c)}},configurable:true});
+function setup(){const sent=[],transport={setTrack:async(kind,t)=>sent.push([kind,t])};const media=new MediaController(transport);const mic=new Track('audio');media.local.addTrack(mic);media.muted=false;return{media,mic,sent};}
+await test('missing camera leaves working mic untouched',async()=>{const{media,mic,sent}=setup();capture=async()=>{throw Object.assign(new Error('Missing'),{name:'NotFoundError'});};let error;try{await media.enableCamera();}catch(e){error=e;}assert(error.message.startsWith('Camera not found.'));equal(media.local.getAudioTracks()[0],mic);equal(mic.readyState,'live');equal(media.muted,false);equal(sent.length,0);});
+await test('unsupported camera format retries without format constraints',async()=>{const{media}=setup();let calls=0;capture=async c=>{calls++;if(calls===1)throw Object.assign(new Error('format'),{name:'OverconstrainedError',constraint:'width'});equal(c.video,true);return new Stream([new Track('video')]);};await media.enableCamera();equal(calls,2);equal(media.local.getVideoTracks().length,1);});
+await test('missing selected camera never silently selects another camera',async()=>{const{media}=setup();let calls=0;capture=async()=>{calls++;throw Object.assign(new Error('device'),{name:'OverconstrainedError',constraint:'deviceId'});};try{await media.enableCamera('missing');}catch{}equal(calls,1);});
+await test('failed camera replacement preserves existing camera and microphone',async()=>{const{media,mic}=setup();const old=new Track('video');media.local.addTrack(old);capture=async()=>{throw Object.assign(new Error('busy'),{name:'NotReadableError'});};try{await media.enableCamera();}catch{}equal(old.readyState,'live');equal(media.local.getVideoTracks()[0],old);equal(mic.readyState,'live');});
+await test('leaving during camera capture stops the late track',async()=>{const{media,sent}=setup();let finish;capture=()=>new Promise(r=>finish=r);const pending=media.enableCamera().catch(e=>e);media.stop();const late=new Track('video');finish(new Stream([late]));await pending;equal(late.readyState,'ended');equal(sent.length,0);equal(media.local.getTracks().length,0);});
+await test('camera and microphone permission messages name the correct device',()=>{const error={name:'NotAllowedError'};assert(captureError(error,'video').message.startsWith('Camera permission'));assert(captureError(error,'audio').message.startsWith('Microphone permission'));});
+done();

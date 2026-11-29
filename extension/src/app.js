@@ -1,3 +1,5 @@
+import {api as chrome} from './engine-api.js';
+import {onAction,render,setViewStreams,viewCommand} from './engine-view.js';
 import {icon} from './icons.js';
 import { newCode, normalizedCode, MAX_FILE, EMOJIS, SOUNDS, GIFS, gifURL, validMediaData, safeWatchURL, contentIdentity, projectedPosition } from './core.js';
 import {QuickInvite,newShortCode,shortCode} from './invites.js';
@@ -7,14 +9,15 @@ import { SyncController } from './sync.js';
 import { assets, saveAsset, removeAsset, fileData } from './library.js';
 
 const $ = id => document.getElementById(id);
-const embedded=new URLSearchParams(location.search).get('dock')==='1';
-const ownerTabId=Number(new URLSearchParams(location.search).get('tabId')) || null;
+const embedded=true;
+let ownerTabId=null;
 const dockService=message=>chrome.runtime.sendMessage({target:'dock-service',...message});
 const transport = new RoomTransport(), media = new MediaController(transport), invite=new QuickInvite();
 let prefs, role = 'host', tabId = null, currentState = null, remoteName = 'Your person', activePanel = 'chat', unread = 0;
 let soundVolume = .35, friendVolume = 1, toastTimer, friendURL, remoteMedia = {mic:false,camera:false};
 let customAssets = [], statsTimer, ducked = false, duckTimer, lastDuckRefresh = 0, lastEffect = 0, lastRemoteEffect = 0, busy = false;
-let following = false, followedContent = '', watchRetry = null, sessionMode='auto';
+let following = false, followedContent = '', queuedVideo = null, watchRetry = null, sessionMode='auto';
+let initialized,attachRetry;
 const connectionLog = [];
 const activeSounds = new Set();
 const sync = new SyncController(transport, player);
@@ -28,7 +31,7 @@ function toast(message) {
 }
 function errorMessage(error) {
   const messages = { NotAllowedError:'Allow microphone/camera access when Brave asks. You can change access in the address bar.',
-    NotFoundError:'No microphone or camera was found. Connect a device and try again.',
+    NotFoundError:'The requested media device was not found. Check device settings.',
     NotReadableError:'That device is busy. Close other apps using it and try again.',
     OverconstrainedError:'That device is unavailable. Try the system default microphone.' };
   return messages[error.name] || error.message || 'Something went wrong. Try again.';
@@ -63,43 +66,29 @@ async function autoAttachHost() {
   if (!chosen) return;
   $('video-tabs').value = String(chosen.id); await attach();
 }
-async function followHost(state) {
-  if (following || currentState?.content === state.content || !safeWatchURL(state.url)) return;
-  if (followedContent === state.content) return;
-  following = true; followedContent = state.content;
-  try {
-    $('sync-status').textContent = 'Opening your host’s video…';
-    const tabs = await chrome.tabs.query({});
-    const matching = tabs.find(t => t.url && contentIdentity(t.url) === state.content);
-    if(embedded && transport.mode==='manual' && currentState?.content!==state.content){
-      $('sync-status').textContent='For manual pairing, open the same video on both devices before exchanging invitations.';return;
-    }
-    if(embedded && ownerTabId && (!matching || matching.id!==ownerTabId)) {
-      const opened=matching || await chrome.tabs.create({url:safeWatchURL(state.url),active:true});
-      const result=await dockService({type:'transfer',tabId:opened.id});
-      if(result?.error)throw new Error(result.error);
-      transport.stop();media.stop();return;
-    }
-    const opened = matching || await chrome.tabs.create({url:safeWatchURL(state.url),active:true});
-    if(!embedded){
-      const result=await dockService({type:'transfer',tabId:opened.id});
-      if(!result?.error){transport.stop();media.stop();$('connection-status').textContent='Your room moved to the video’s right sidebar.';return;}
-    }
-    if (tabId && tabId !== opened.id) await player({type:'unbind'});
-    tabId = null;
-    // Navigation and DRM/login can take time. Attachment retries are bounded.
-    for (let attempt = 0; attempt < 40 && transport.connected && sync.enabled; attempt++) {
-      await new Promise(resolve => setTimeout(resolve, 750));
-      const response = await chrome.tabs.sendMessage(opened.id,{target:'player',type:'bind'}).catch(()=>null);
-      if (response?.ok && response.state) {
-        tabId = opened.id; await refreshTabs(); updatePlayer(response.state);
-        $('attach').textContent = 'Attached'; sync.resync(); return;
-      }
-    }
-    followedContent = '';
-    $('sync-status').textContent = 'Video opened. Sign in or click Play once in that tab to continue.';
-  } finally { following = false; }
+async function followVideo(state) {
+  if(following){queuedVideo=state;return;}
+  if(currentState?.content===state.content||!safeWatchURL(state.url)||followedContent===state.content)return;
+  following=true;followedContent=state.content;
+  try{
+    $('sync-status').textContent='Switching video… your call stays connected';
+    tabId=null;
+    const result=await dockService({type:'navigate',url:state.url});
+    if(result?.error)throw new Error(result.error);
+    ownerTabId=result.tabId;await attachOwner();
+  }catch(e){followedContent='';throw e;}finally{following=false;if(queuedVideo){const next=queuedVideo;queuedVideo=null;await followVideo(next);}}
 }
+async function attachOwner(){
+  if(!ownerTabId)return;
+  const tab=await chrome.tabs.get(ownerTabId).catch(()=>null);
+  if(!tab||!safeWatchURL(tab.url))return;
+  clearTimeout(attachRetry);
+  try{await refreshTabs();$('video-tabs').value=String(ownerTabId);await attach();}
+  catch(e){if(tab.status==='loading')attachRetry=setTimeout(()=>attachOwner().catch(()=>{}),600);else throw e;}
+}
+chrome.runtime.onMessage.addListener((m,sender,reply)=>{
+  if(m.target==='engine-tab-context'){ownerTabId=m.tabId;attachOwner().then(()=>reply({ok:true})).catch(e=>reply({error:e.message}));return true;}
+});
 
 async function refreshTabs() {
   const tabs = (await chrome.tabs.query({})).filter(t => /^https?:/.test(t.url || ''));
@@ -129,9 +118,9 @@ async function attach() {
   updatePlayer(response.state); toast('Video ready. Your room stays connected when you collapse the sidebar.');
 }
 function updatePlayer(state) {
-  currentState = state; sync.updateLocal(state);
+  currentState = state;if(state?.content===followedContent)followedContent='';sync.updateLocal(state);
   $('player-title').textContent = state?.title || 'Start a video in your attached tab.';
-  icon($('play-pause'),state?.paused===false?'pause':'play');
+  icon($('play-pause'),state?.paused===false?'pause':'play');render();
 }
 chrome.runtime.onMessage.addListener((m, sender) => {
   if (m.target !== 'room' || sender.id !== chrome.runtime.id || sender.tab?.id !== tabId) return;
@@ -211,6 +200,7 @@ async function disconnect() {
   clearInterval(statsTimer); clearTimeout(duckTimer); await setDucking(false);
   $('remote-audio').srcObject = null; $('remote-video').srcObject = null;
   remoteMedia = {mic:false,camera:false}; remoteName = 'Your person'; renderRemote();
+  document.body.classList.remove('in-call','room-view');
   $('setup').hidden = false; $('connected-room').hidden = true; $('intro').hidden = false;
   $('connection-badge').className = 'connection-badge'; $('connection-badge').lastElementChild.textContent = 'OFFLINE';
   $('connection-status').textContent = 'You left the room. Your code is saved for next time.';
@@ -230,12 +220,14 @@ transport.addEventListener('error', e => { $('connection-status').textContent = 
 transport.addEventListener('connected', safely(async e => {
   if(role==='host')invite.lock();
   remoteName = e.detail.name || 'Your person';
+  document.body.classList.add('in-call');
   $('connection-badge').className = 'connection-badge connected'; $('connection-badge').lastElementChild.textContent = 'CONNECTED';
   $('room-label').textContent = 'Just you two. Just right.'; $('people-count').textContent = '2 / 2';
   $('friend-caption').textContent = `${remoteName} is here`; $('friend-subcaption').textContent = 'Camera off. Good company on.';
   $('footer-status').textContent = 'Encrypted connection · no chat history stored';
-  renderRemote(); updateMedia(); systemMessage(`${remoteName} joined the couch.`); await cue('join');
+  renderRemote(); updateMedia(); systemMessage(`${remoteName} joined the couch.`);
   if (transport.role === 'host') { transport.send({type:'sync',enabled:sync.enabled}); sync.resync(); }
+  await cue('join');
   clearInterval(statsTimer); statsTimer = setInterval(inspectConnection, 3000);
 }));
 transport.addEventListener('disconnected', () => {
@@ -247,19 +239,24 @@ transport.addEventListener('disconnected', () => {
 });
 transport.addEventListener('latency', e => { $('latency').textContent = `${e.detail} MS`; });
 transport.addEventListener('stream', safely(async e => {
+  for(const track of e.detail.getVideoTracks())for(const event of ['mute','unmute','ended'])track.addEventListener(event,renderRemote);
+  setViewStreams(media.local,e.detail).catch(()=>{});
   $('remote-video').srcObject = e.detail; $('remote-audio').srcObject = e.detail;
   $('remote-audio').volume = friendVolume; $('remote-audio').muted = media.deafened;
   try { await $('remote-audio').play(); $('enable-playback').hidden = true; }
   catch { $('enable-playback').hidden = false; }
   media.meter(e.detail, 'remote'); renderRemote();
 }));
+sync.addEventListener('navigate',safely(e=>followVideo(e.detail)));
 sync.addEventListener('status', e => { $('sync-status').textContent = e.detail; });
 sync.addEventListener('enabled', e => { $('sync-enabled').checked = e.detail; });
 
 function renderRemote() {
   $('friend-label').textContent = remoteName;
   $('friend-avatar').textContent = transport.connected ? initial(remoteName) : '♡';
-  const camera = remoteMedia.camera && transport.connected;
+  const videoTrack=transport.remoteStream.getVideoTracks()[0];
+  const camera = remoteMedia.camera && transport.connected && videoTrack?.readyState==='live' && !videoTrack.muted;
+  if(transport.connected)$('friend-subcaption').textContent=remoteMedia.camera&&!camera?'Waiting for your friend’s camera…':'Camera off. Voice stays on.';
   $('camera-stage').classList.toggle('has-camera',camera);
   $('remote-video').hidden = !camera; $('remote-placeholder').hidden = camera;
   $('remote-media-label').textContent = transport.connected ? remoteMedia.mic ? '' : '· mic off' : '';
@@ -273,12 +270,13 @@ function updateMedia() {
   $('camera').setAttribute('aria-label', cameraActive ? 'Turn camera off' : 'Enable camera');
   $('deafen').setAttribute('aria-pressed', String(media.deafened)); $('ptt').setAttribute('aria-pressed', String(media.pushToTalk));
   $('talk').hidden = !media.pushToTalk; $('local-video').hidden = !cameraActive; $('local-avatar').hidden = cameraActive;
-  $('local-video').srcObject = media.local;
+  $('local-video').srcObject = media.local;setViewStreams(media.local,transport.remoteStream).catch(()=>{});
   $('remote-audio').muted = media.deafened;
   transport.send({type:'media', mic:micActive, camera:cameraActive});
   if(transport.connected)dockService({type:'media',mic:micActive,camera:cameraActive}).catch(()=>{});
 }
 media.addEventListener('change', updateMedia);
+media.addEventListener('error',e=>{$('camera-status').hidden=false;$('camera-status').textContent=e.detail.message;toast(e.detail.message);});
 media.addEventListener('levels', e => {
   const local = e.detail.local > .025 && !media.muted && !media.deafened && (!media.pushToTalk || media.talking);
   const remote = e.detail.remote > .025 && remoteMedia.mic && !media.deafened && transport.connected;
@@ -312,6 +310,8 @@ async function devices() {
   const base = document.createElement('option'); base.value = ''; base.textContent = 'System default'; select.append(base);
   available.filter(d => d.kind === 'audioinput').forEach((d,i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `Microphone ${i+1}`; select.append(o); });
   select.value = current;
+  const cameras=$('camera-device'),selected=cameras.value||prefs.cameraDevice||'';cameras.replaceChildren();
+  for(const [i,d] of [{deviceId:'',label:'System default'},...available.filter(d=>d.kind==='videoinput')].entries()){const option=document.createElement('option');option.value=d.deviceId;option.textContent=d.label||`Camera ${i}`;cameras.append(option);}cameras.value=selected;
 }
 async function playSound(src, isBoard = true) {
   if (media.deafened || (isBoard && prefs.soundboard === false) || soundVolume === 0) return;
@@ -383,7 +383,7 @@ transport.addEventListener('message', safely(async e => {
   else if (m.type === 'media') { remoteMedia = m; renderRemote(); }
   else if (m.type === 'state' && safeWatchURL(m.state.url)) {
     friendURL = m.state.url; $('open-friend-video').hidden = currentState?.content === m.state.content;
-    if (role === 'guest' && sync.enabled) await followHost(m.state);
+    if(sync.enabled)await followVideo(m.state);
   }
 }));
 function renderLibrary() {
@@ -434,10 +434,11 @@ function populateSettings() {
 async function saveSettings() {
   const turnURL = $('turn-url').value.trim();
   if (turnURL && !/^turns?:[^\s]+$/.test(turnURL)) throw new Error('Use a turn: or turns: relay URL.');
-  const previousMic = prefs.micDevice;
+  const previousMic = prefs.micDevice,previousCamera=prefs.cameraDevice;
   prefs = {...prefs, mode:$('pairing-mode').value, turnURL, turnUser:$('turn-user').value, turnPassword:$('turn-password').value,
-    friendVolume,soundVolume,soundboard:$('soundboard-enabled').checked,cues:$('cues-enabled').checked,ducking:$('ducking-enabled').checked,micDevice:$('mic-device').value};
-  media.deviceId = prefs.micDevice;
+    friendVolume,soundVolume,soundboard:$('soundboard-enabled').checked,cues:$('cues-enabled').checked,ducking:$('ducking-enabled').checked,micDevice:$('mic-device').value,cameraDevice:$('camera-device').value};
+  media.deviceId = prefs.micDevice;media.cameraDeviceId=prefs.cameraDevice;
+  if(media.local.getVideoTracks().length&&previousCamera!==prefs.cameraDevice)await media.enableCamera(prefs.cameraDevice);
   if (previousMic !== prefs.micDevice && media.local.getAudioTracks().length) await media.enableMic(prefs.micDevice);
   await chrome.storage.local.set({preferences:prefs});
   if (!prefs.ducking) await setDucking(false);
@@ -448,13 +449,13 @@ $('role-host').onclick = () => chooseRole('host'); $('role-guest').onclick = () 
 $('connect').onclick = safely(connect); $('disconnect').onclick = safely(disconnect);
 $('copy-code').onclick=safely(async()=>{
   if(role!=='host'||!invite.ready||invite.locked)return toast('Start hosting to reserve a code, or reopen invitations in settings.');
-  await navigator.clipboard.writeText(invite.code);toast('Six-digit join code copied. You still approve the guest.');
+  await copyText(invite.code);toast('Six-digit join code copied. You still approve the guest.');
 });
 $('show-code').onclick=()=>toast('This number is only for requesting entry. Your private room key stays hidden.');
 $('display-name').onchange = safely(async () => { const name = profile(); prefs.name = name; await chrome.storage.local.set({preferences:prefs}); transport.send({type:'profile',name}); });
 $('refresh-tabs').onclick = safely(refreshTabs); $('attach').onclick = safely(attach);
 $('mic').onclick = safely(async () => { await media.context(); await media.toggleMic(); await devices(); await cue('mute'); });
-$('camera').onclick = safely(() => media.toggleCamera());
+$('camera').onclick=safely(async()=>{$('camera').disabled=true;try{await media.toggleCamera();$('camera-status').hidden=true;}catch(e){$('camera-status').hidden=false;$('camera-status').textContent=e.message;throw e;}finally{$('camera').disabled=false;render();}});
 $('deafen').onclick = () => { media.deafened = !media.deafened; media.updateMic(); updateMedia(); if(media.deafened) { activeSounds.forEach(a => a.pause()); activeSounds.clear(); setDucking(false); } };
 $('ptt').onclick = safely(async () => {
   media.pushToTalk = !media.pushToTalk; media.talking = false;
@@ -473,7 +474,7 @@ $('float-camera').onclick = safely(async () => {
   if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await $('remote-video').requestPictureInPicture();
 });
 $('run-diagnostics').onclick = safely(() => chrome.tabs.create({url:chrome.runtime.getURL('diagnostics.html')}));
-$('copy-diagnostics').onclick = safely(async () => { await navigator.clipboard.writeText(connectionLog.join('\n')); toast('Connection log copied. No room code or media is included.'); });
+$('copy-diagnostics').onclick = safely(async () => { await copyText(connectionLog.join('\n')); toast('Connection log copied. No room code or media is included.'); });
 $('retry-connect').onclick = safely(async () => { await disconnect(); await connect(); });
 $('collapse-panel').onclick = safely(async()=>{if(embedded)await chrome.tabs.sendMessage(ownerTabId,{target:'dock',type:'collapse'});else toast('Click Together on a video tab to use the sidebar.');});
 $('room-nav').onclick = () => window.scrollTo({top:0,behavior:'smooth'});
@@ -503,7 +504,7 @@ $('chat-form').onsubmit = safely(async e => {
 });
 $('gif-search').oninput = renderGifs;
 $('gif-url-form').onsubmit = safely(async e => { e.preventDefault(); const url=gifURL($('gif-url').value);if(!url)throw new Error('Paste an HTTPS link ending in .gif or .webp.');await sendEffect('gif',url);$('gif-url').value=''; });
-$('upload-sound').onclick = () => $('sound-file').click(); $('upload-gif').onclick = () => $('gif-file').click();
+$('upload-sound').onclick=()=>viewCommand('file',{id:'sound-file'});$('upload-gif').onclick=()=>viewCommand('file',{id:'gif-file'});
 $('sound-file').onchange = safely(async e => {await upload(e.target.files[0],'audio');e.target.value='';});
 $('gif-file').onchange = safely(async e => {await upload(e.target.files[0],'gif');e.target.value='';});
 $('settings-open').onclick = safely(async () => {populateSettings();await devices();$('settings-dialog').showModal();});
@@ -521,13 +522,13 @@ $('reopen-invite').onclick=safely(async()=>{
   if(transport.connected)return toast('The room is full. Leave the current call before inviting another person.');
   await invite.host(prefs.code,{...iceOptions(),code:newShortCode(prefs.shortCode)});$('settings-dialog').close();
 });
-$('manual-key-copy').onclick=safely(async()=>{await navigator.clipboard.writeText(prefs.code);toast('Private key copied for manual pairing only. Share it privately.');});
+$('manual-key-copy').onclick=safely(async()=>{await copyText(prefs.code);toast('Private key copied for manual pairing only. Share it privately.');});
 $('manual-key-import').onclick=safely(async()=>{const value=$('manual-key').value.trim();normalizedCode(value);prefs.code=value;prefs.trusted=true;await chrome.storage.local.set({preferences:prefs});$('manual-key').value='';toast('Private invitation saved for manual pairing.');});
 $('manual-create').onclick = safely(async () => {
   if(transport.stopped || transport.mode!=='manual' || role!=='host')throw new Error('Choose manual pairing, save settings, then open the room as host.');
   $('manual-create').disabled=true;$('manual-copy').disabled=true;try{$('manual-token').value=await transport.manualOffer();toast('Invitation ready. Copy it to your friend.');}finally{$('manual-create').disabled=false;$('manual-copy').disabled=false;}
 });
-$('manual-copy').onclick = safely(async () => {if(!$('manual-token').value)return toast('Create or import an invitation first.');await navigator.clipboard.writeText($('manual-token').value);toast('Pairing message copied.');});
+$('manual-copy').onclick = safely(async () => {if(!$('manual-token').value)return toast('Create or import an invitation first.');await copyText($('manual-token').value);toast('Pairing message copied.');});
 $('manual-import').onclick = safely(async () => {
   if(transport.stopped || transport.mode!=='manual')throw new Error('Choose manual pairing, save settings, then open/join the room.');
   $('manual-import').disabled=true;$('manual-copy').disabled=true;try{const reply=await transport.manualImport($('manual-token').value);$('manual-token').value=reply;toast(reply?'Reply ready. Copy it back to the host.':'Reply accepted. Connecting…');}finally{$('manual-import').disabled=false;$('manual-copy').disabled=false;}
@@ -543,16 +544,40 @@ async function init() {
   if(!prefs.shortCode){prefs.shortCode=newShortCode();await chrome.storage.local.set({preferences:prefs});}
   if(!prefs.invitesVersion){prefs.trusted=hadPrivate&&prefs.role==='guest';prefs.invitesVersion=1;await chrome.storage.local.set({preferences:prefs});}
   $('room-code').value=prefs.shortCode; $('display-name').value=prefs.name || ''; chooseRole(prefs.role || 'host'); profile();
-  soundVolume=Number.isFinite(prefs.soundVolume)?prefs.soundVolume:.35;friendVolume=Number.isFinite(prefs.friendVolume)?prefs.friendVolume:1;media.deviceId=prefs.micDevice || '';
+  soundVolume=Number.isFinite(prefs.soundVolume)?prefs.soundVolume:.35;friendVolume=Number.isFinite(prefs.friendVolume)?prefs.friendVolume:1;media.deviceId=prefs.micDevice || '';media.cameraDeviceId=prefs.cameraDevice||'';
   populateSettings(); switchPanel('chat'); customAssets=await assets();renderLibrary();await refreshTabs();
   if($('video-tabs').value) await attach();
   if(embedded){
-    const {state}=await dockService({type:'context'});
+    const {state,tabId:contextTab}=await dockService({type:'context'});ownerTabId=contextTab;await attachOwner();
     if(state?.running && state.ownerTabId===ownerTabId){
+      // Existing offscreen calls are never restarted by a view attachment.
       await connect({resume:true});
       if(state.mic)await media.enableMic(media.deviceId).catch(e=>toast(errorMessage(e)));
       if(state.camera)await media.toggleCamera().catch(e=>toast(errorMessage(e)));
     }
   }
 }
-init().catch(e=>toast(errorMessage(e)));
+async function copyText(text){viewCommand('clipboard',{text});}
+$('workspace-watch').onclick=()=>{document.body.classList.remove('room-view');$('workspace-watch').setAttribute('aria-pressed','true');$('workspace-room').setAttribute('aria-pressed','false');render();};
+$('workspace-room').onclick=()=>{document.body.classList.add('room-view');$('workspace-room').setAttribute('aria-pressed','true');$('workspace-watch').setAttribute('aria-pressed','false');render();};
+onAction(safely(async(action)=>{
+  await initialized;
+  if(!action||typeof action.type!=='string')return;
+  if(action.type==='notice'){toast(String(action.text).slice(0,500));return;}
+  if(action.type==='upload'){
+    if(!['gif-file','sound-file'].includes(action.id)||typeof action.data!=='string'||action.data.length>330000)return;
+    const bytes=Uint8Array.from(atob(action.data),c=>c.charCodeAt(0));
+    await upload(new File([bytes],String(action.name).slice(0,100),{type:String(action.mime).slice(0,50)}),action.id==='gif-file'?'gif':'audio');return;
+  }
+  if(action.type==='talk'){media.setPTT(!!action.down);return;}
+  if(action.type==='details'){const details=document.querySelectorAll('details')[action.index];if(details)details.open=!details.open;return;}
+  let element=action.id?$(action.id):$(action.parent)?.children[action.index];
+  if(!element||element.disabled)return;
+  if(['input','change'].includes(action.type)){
+    if(!element.matches('input,textarea,select'))return;
+    if(element.type==='checkbox')element.checked=!!action.checked;else element.value=String(action.value||'').slice(0,150000);
+    element.dispatchEvent(new Event(action.type,{bubbles:true}));
+  }else if(action.type==='submit'&&element.matches('form'))element.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+  else if(action.type==='click'&&element.matches('button'))element.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:!!action.shiftKey}));
+}));
+initialized=init().then(render).catch(e=>{toast(errorMessage(e));render();});

@@ -7,7 +7,7 @@
   included in the source tree or distribution ZIP. Local storage is not an
   encrypted credential vault.
 - Uploaded GIFs and sound clips remain in local IndexedDB until you remove them
-  or uninstall the extension. Chat history exists only in the open room page and
+  or uninstall the extension. Chat history exists only in the active call engine and
   is capped to 150 rendered entries.
 - The other peer receives messages, reactions and player state (including title,
   URL, timestamps and content ID) when connected. Microphone and camera capture
@@ -31,21 +31,25 @@ Permissions:
 | tabs | List video tabs, show their titles, focus the room, open an explicitly clicked shared title |
 | activeTab | Allow on-demand player injection after you click the toolbar icon |
 | scripting | Inject the first-party player content script into the selected tab |
+| offscreen | Keep the call alive while video pages navigate or the sidebar closes |
+| clipboardWrite | Copy invitations when explicitly requested |
 | Content script matches | Detect/control players on YouTube, Netflix, Hotstar and JioHotstar |
 
 There is no arbitrary remote fetch proxy, cookie permission, screen capture,
-downloads permission, browsing-history permission, or background microphone.
-Leave the room or close its owning video tab to release media devices. Collapsing the sidebar deliberately keeps capture and the connection active. An enabled microphone
-while waiting for a friend can capture locally and will transmit once that
-authenticated friend connects; turn it off if you do not want that behavior.
+downloads permission or browsing-history permission. Media capture is opt-in.
+**Leave the room to release microphone/camera.** Collapsing the sidebar, navigating,
+or closing its video tab deliberately keeps the call active in the offscreen
+engine. Browser extension controls can also stop the extension. An enabled
+microphone while waiting can capture locally and transmit once the authenticated
+friend connects; mute it if you do not want that behavior.
 
-Version 0.4 adds host permissions for YouTube, Netflix, Hotstar and JioHotstar so
-the dock/player scripts can be injected after navigation. Only room.html is
-web-accessible on those domains; the remote page cannot read the extension-origin
-iframe or its private room state. Camera/microphone/autoplay/PiP permissions are
-delegated explicitly to the iframe and remain subject to browser approval. The
-local library is serviced by the extension worker because Brave can block frame
-IndexedDB. A single-tab session record supports automatic handoff and reconnect.
+Host permissions cover only the supported streaming domains for dock/player
+injection. Only room.html is web-accessible; engine.html is private to the
+extension. The frame preflights device permission on your explicit click, then
+stops that temporary capture; the engine owns the call's persistent capture.
+The extension-origin sidebar receives call previews and controls; it is not
+readable by the streaming page.
+Connection details remain available in the Room tab.
 
 ## Six-digit invitations (0.5)
 

@@ -25,6 +25,7 @@ async def panel(page):
                 except Exception:pass
         return None
     return await until(find)
+async def async_url(page,part):return part in page.url
 async def connected(frame):return await value(frame,"document.getElementById('connection-badge').classList.contains('connected')")
 async def main():
     RESULTS.mkdir(exist_ok=True);contexts=[];errors=[]
@@ -41,7 +42,7 @@ async def main():
                     seed=await ctx.new_page();await seed.goto(f'chrome-extension://{eid}/room.html')
                     await until(lambda:value(seed,"document.querySelectorAll('#emoji-grid button').length===8"))
                     await seed.evaluate('async prefs=>chrome.storage.local.set({preferences:prefs})',{'code':CODE if role=='host' or MODE=='manual' else 'TG-'+secrets.token_hex(16),'role':role,'name':role.title(),'mode':MODE,'cues':False,'invitesVersion':1,'trusted':MODE=='manual'})
-                    await seed.close()
+                    await seed.close();await worker.evaluate('()=>chrome.offscreen.closeDocument()')
                     page=await ctx.new_page();await page.goto('https://www.youtube.com/watch?v=together-fixture' if role=='host' or MODE=='manual' else 'https://www.youtube.com/')
                     if role=='host':await page.evaluate('()=>document.querySelector("video").play()')
                     session=await ctx.new_cdp_session(page);target=(await session.send('Target.getTargetInfo'))['targetInfo']['targetId']
@@ -90,7 +91,7 @@ async def main():
                 if MODE=='manual':await gf.locator('#settings-close').click()
                 await until(lambda:value(gf,"document.getElementById('attach').textContent==='Attached'"))
                 await until(lambda:guest.movie.evaluate('()=>!document.querySelector("video").paused'))
-                print('PASS toolbar opens embedded sidebar, no popup; guest follows host and automatically rejoins/plays',flush=True)
+                print('PASS toolbar opens embedded sidebar, no popup; guest follows the shared video and automatically plays',flush=True)
                 await hf.locator('#chat-input').fill('hello sidebar');await hf.locator('#chat-form button').click();await gf.get_by_text('hello sidebar',exact=True).wait_for()
                 for f in [hf,gf]:await f.locator('#mic').click();await f.locator('#camera').click()
                 for f in [hf,gf]:await until(lambda f=f:value(f,"document.getElementById('remote-video').videoWidth>0"),20)
@@ -113,7 +114,7 @@ async def main():
                 print('PASS embedded play/pause/seek after collapse',flush=True)
                 await hf.locator('#tab-reactions').click();await hf.locator('#emoji-grid button').first.click();await until(lambda:guest.movie.evaluate('()=>!!document.getElementById("together-reactions")'))
                 await gf.locator('#tab-gifs').click();await gf.locator('#gif-grid button').first.click();await hf.locator('#messages img').wait_for(state='attached')
-                for name in ['chat','reactions','sounds','gifs']:await hf.locator(f'#tab-{name}').click();assert await hf.locator(f'#panel-{name}').is_visible()
+                for name in ['chat','reactions','sounds','gifs']:await hf.locator(f'#tab-{name}').click();await hf.locator(f'#panel-{name}').wait_for(state='visible')
                 await hf.locator('#settings-open').click();await hf.locator('#settings-dialog').wait_for();await hf.locator('#settings-close').click()
                 await hf.locator('#tab-gifs').click()
                 await hf.locator('#gif-file').set_input_files(str(ROOT/'extension/assets/gifs/love.gif'))
@@ -125,12 +126,40 @@ async def main():
                 await hf.locator('#tab-chat').click();await asyncio.sleep(.4)
                 await host.movie.screenshot(path=str(RESULTS/'sidebar-connected.png'))
                 print('PASS all activity tabs, reactions/GIFs, settings and bright UI',flush=True)
+                host_engine=(await host.worker.evaluate('()=>chrome.runtime.getContexts({contextTypes:["OFFSCREEN_DOCUMENT"]})'))[0]['documentId']
+                guest_engine=(await guest.worker.evaluate('()=>chrome.runtime.getContexts({contextTypes:["OFFSCREEN_DOCUMENT"]})'))[0]['documentId']
+                counts=[(await f.locator('#connection-detail').text_content()).count(' Connected') for f in [hf,gf]]
+                for chooser,other,name in [(guest,host,'guest-choice'),(host,guest,'host-choice'),(guest,host,'guest-choice')]:
+                    if name=='host-choice':await chooser.movie.evaluate('(name)=>history.pushState({},"","/watch?v="+name)',name)
+                    else:await chooser.movie.goto('https://www.youtube.com/watch?v='+name)
+                    await chooser.movie.evaluate('()=>document.querySelector("video").play()')
+                    await until(lambda:async_url(other.movie,name),40)
+                    hf=host.room=await panel(host.movie);gf=guest.room=await panel(guest.movie)
+                    for f in [hf,gf]:
+                        await until(lambda f=f:connected(f))
+                        await until(lambda f=f:value(f,"document.getElementById('remote-video').videoWidth>0"))
+                        assert await value(f,"document.getElementById('mic').getAttribute('aria-pressed')==='true'")
+                    for ctx in [host,guest]:await until(lambda ctx=ctx:ctx.movie.evaluate('()=>!document.querySelector("video").paused'))
+                    assert (await host.worker.evaluate('()=>chrome.runtime.getContexts({contextTypes:["OFFSCREEN_DOCUMENT"]})'))[0]['documentId']==host_engine
+                    assert (await guest.worker.evaluate('()=>chrome.runtime.getContexts({contextTypes:["OFFSCREEN_DOCUMENT"]})'))[0]['documentId']==guest_engine
+                    assert [(await f.locator('#connection-detail').text_content()).count(' Connected') for f in [hf,gf]]==counts
+                print('PASS either peer changes videos across full page navigation with the same engine/call, mic and camera',flush=True)
+                await gf.locator('#camera').click();await until(lambda:value(gf,"document.getElementById('camera').getAttribute('aria-pressed')==='false'"))
+                await gf.evaluate('''()=>{window.realQuery=navigator.permissions.query.bind(navigator.permissions);navigator.permissions.query=async()=>({state:'prompt'});window.realCapture=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);navigator.mediaDevices.getUserMedia=async c=>{if(c.video)throw new DOMException('Missing camera','NotFoundError');return window.realCapture(c);};}''')
+                await gf.locator('#camera').click();await gf.get_by_text('Camera not found.',exact=False).first.wait_for()
+                assert await value(gf,"document.getElementById('mic').getAttribute('aria-pressed')==='true'")
+                await gf.evaluate('()=>{navigator.mediaDevices.getUserMedia=window.realCapture;navigator.permissions.query=window.realQuery;}')
+                await gf.locator('#camera').click();await until(lambda:value(gf,"document.getElementById('camera').getAttribute('aria-pressed')==='true'"))
+                print('PASS missing-camera error is camera-specific, mic stays live and camera can retry',flush=True)
+                await gf.locator('#workspace-room').click();await gf.locator('.room-card').wait_for(state='visible')
+                await hf.locator('#workspace-room').click();await hf.locator('.room-card').wait_for(state='visible')
                 await gf.locator('#disconnect').click()
                 if MODE=='auto':
                     await until(lambda:value(hf,"!document.getElementById('connection-badge').classList.contains('connected')"))
                     await gf.locator('#connect').click();await until(lambda:connected(hf),45);await until(lambda:connected(gf),45)
                     assert not await hf.locator('#join-request').is_visible()
                     print('PASS approved device reconnects with saved private invitation, no new public approval',flush=True)
+                    await gf.locator('#workspace-room').click();await gf.locator('.room-card').wait_for(state='visible')
                     await gf.locator('#disconnect').click()
                 await hf.locator('#disconnect').click()
                 assert not errors,json.dumps(errors)
@@ -142,7 +171,7 @@ async def main():
                         for page in ctx.pages:
                             for f in page.frames:
                                 if '/room.html' in f.url:
-                                    try:print('ROOM',i,await f.locator('#connection-status').text_content(),await f.locator('#connection-detail').text_content(),await f.locator('#sync-status').text_content(),flush=True)
+                                    try:print('STATE',await f.locator('.app').evaluate('(e)=>({...e.dataset})'),flush=True);print('ROOM',i,await f.locator('#connection-status').text_content(),await f.locator('#connection-detail').text_content(),await f.locator('#sync-status').text_content(),flush=True)
                                     except Exception:pass
                         await ctx.movie.screenshot(path=str(RESULTS/f'sidebar-failure-{i}.png'))
                 print('ERRORS',errors,flush=True);raise

@@ -1,4 +1,49 @@
-# Verification — 0.5.0 invitations
+# Verification — 0.6.0 persistent calls
+
+Actual installed Brave, two disposable profiles, synthetic microphone/camera,
+local HTTPS video fixture and live public signaling:
+
+- Automatic request, decline, retry, compare, approval and saved-device reconnect pass.
+- Either participant selects a new video; full navigation, YouTube-style history
+  navigation and returning to a previously selected video pass. Both call-engine
+  document IDs remain unchanged, there are no additional connected events, and
+  camera frames, enabled microphones and synchronized playback continue.
+- Manual invitation/reply also passes full-page navigation without re-pairing.
+- Missing-camera UI errors name the camera, preserve the enabled microphone,
+  and allow a successful camera retry. Unit tests separately exercise actual
+  engine capture failures, format fallback, failed replacement and late capture
+  cancellation after leaving.
+- Camera previews, chat, collapse/expand, play/pause/seek, activity tabs,
+  reactions/GIFs, custom audio/GIF uploads, settings and explicit Leave pass.
+- Connected layout has separate Watch & chat and Room details workspaces.
+- Fresh installs retain empty names/library, distinct private keys, no trusted
+  guests and disabled media controls. Successful runs report no page errors.
+
+**102 unit tests pass:** 40 core, 21 sync, 6 media, 22 transport, 13 invitation.
+Manifest, assets, CSP, UI wiring, syntax and patch-whitespace checks pass.
+
+These are synthetic-device tests on one computer. They do not establish why a
+particular physical camera failed, measure real voice quality, validate distant
+networks/TURN, or verify logged-in Netflix/Hotstar. Network failures, browser
+shutdown and extension reload can still interrupt a call; streaming-site login
+and autoplay may require a local click.
+
+Reproduce with installed Playwright and desktop Brave:
+
+```sh
+npm test
+npm run check
+python tests/fresh-install.py
+python tests/sidebar.py
+TOGETHER_PAIRING=manual python tests/sidebar.py
+```
+
+Profiles, certificates and fixture servers are temporary. Logs and screenshots
+are written to ignored `test-results/`. Personal browser profiles are not used.
+
+---
+
+## Earlier verification — 0.5.0 invitations
 
 The invitation flow was tested in actual installed Brave with disposable profiles
 and the live public PeerServer, without using personal profiles or real capture

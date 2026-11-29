@@ -30,7 +30,7 @@ await test('allowed emoji accepted',()=>assert(validateMessage({v:1,type:'emoji'
 await test('unknown sound rejected',()=>assert(!validateMessage({v:1,type:'sound',value:'../../etc/passwd'})));
 await test('valid sequence accepted',()=>assert(validateMessage({v:1,type:'state',seq:3,state:base})));
 await test('negative sequence rejected',()=>assert(!validateMessage({v:1,type:'state',seq:-1,state:base})));
-await test('unsupported intent rejected',()=>assert(!validateMessage({v:1,type:'intent',action:'navigate',state:base})));
+await test('unsupported intent rejected',()=>assert(!validateMessage({v:1,type:'intent',action:'delete',state:base})));
 await test('GIF data is limited to image types',()=>{assert(validMediaData('data:image/gif;base64,R0lGODlh','gif'));assert(!validMediaData('data:image/svg+xml;base64,PHN2Zz4=','gif'));});
 await test('oversized embedded media rejected',()=>assert(!validMediaData('data:image/gif;base64,'+'A'.repeat(400000),'gif')));
 await test('sound uploads reject HTML',()=>assert(!validMediaData('data:text/html;base64,PHNjcmlwdD4=','audio')));
@@ -43,4 +43,5 @@ if (typeof URL !== 'undefined') {
   await test('supported service link is accepted',()=>assert(!!safeWatchURL('https://www.hotstar.com/in/movies/test/123')));
   await test('GIF URLs require HTTPS and image extension',()=>{assert(!!gifURL('https://example.com/hello.gif?x=1'));assert(!gifURL('http://example.com/a.gif'));assert(!gifURL('javascript:alert(1)'));assert(!gifURL('https://example.com/a.svg'));});
 } else skip('6 browser URL API tests (run with Node 22+ or browser harness)');
+await test('navigation requires a supported matching video URL',()=>{assert(validateMessage({v:1,type:'intent',action:'navigate',state:{...base,content:'youtube:one',url:'https://www.youtube.com/watch?v=one'}}));assert(!validateMessage({v:1,type:'intent',action:'navigate',state:{...base,content:'youtube:one',url:'https://attacker.example/'}}));});
 done();

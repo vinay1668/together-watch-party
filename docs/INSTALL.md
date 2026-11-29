@@ -1,4 +1,4 @@
-# Together 0.5 — six-digit invitations
+# Together 0.6 — persistent calls and shared playback
 
 Use desktop Brave on both devices.
 
@@ -47,6 +47,9 @@ sidebar over it; use theater mode or leave native video fullscreen to see it.
   Shift-click a custom item to delete it locally.
 - Settings include device selection, volumes, ducking, sounds, pairing and TURN.
 - Now watching → Change video tab manually is available as a fallback.
+- Connected view defaults to Watch & chat. Room holds code, admission, Leave and diagnostics.
+- Either person can change the video using the streaming site normally.
+- A failed camera can be selected/retried in settings without disabling voice.
 - Connection help contains retries, logs and the real-browser diagnostic test.
 
 Your existing code, name, role and library remain in the same browser profile if
@@ -62,23 +65,22 @@ and save, then open/join the room. Host creates an invitation, guest imports it
 and copies the generated reply, and host imports the reply. Wait until the reply
 is ready before copying. First copy the host’s private invitation key in the Manual invitation section, save it on the guest in that section, and keep it private. Six-digit codes are not used in manual mode.
 
-Manual pairing cannot seamlessly hand a live call to a different page. Open the
-same title first and re-pair after full-page navigation. Automatic pairing handles
-video-tab handoff/rejoin. Both modes may need your own TURN relay on restrictive
-networks; no relay account is supplied.
+Both pairing modes keep the same call while either person selects another
+supported video. Navigation or a page reload recreates the sidebar view and
+reattaches the player, without deliberately restarting voice/camera or admission.
+Both modes may need your own TURN relay on restrictive networks; none is supplied.
 
-A full page reload or closing the video tab ends its embedded document. Automatic
-mode restores the panel and rejoins after a reload while the browser session is
-open. Closing the owning tab ends the room. Collapse the panel to hide it without
-ending the call; use Leave room to stop capture and disconnect explicitly.
+**Leave** in the Room tab ends the call and releases capture. Closing a video tab
+or collapsing the panel keeps the call active. Open Together on another supported
+video tab to show the call again. Browser shutdown or extension reload ends it.
 
 On unsupported/internal pages, clicking the toolbar opens a regular extension tab
 as a setup fallback. It does not open a separate dialog window. When the guest's
 supported video opens, the room moves into that page's sidebar.
 
-## Updating from 0.4
+## Updating from earlier versions
 
-Update both devices to 0.5. Your existing private invitation is preserved; the new
+Update both devices to 0.6. Your existing private invitation is preserved; the new
 six-digit code is an additional approval-only entry path. Anybody who knows an
 old private key remains invited until you use New private room to revoke it.
 Only read a number after the host starts and it is shown as reserved. An occupied

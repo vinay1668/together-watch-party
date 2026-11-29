@@ -1,32 +1,31 @@
 # Architecture
 
-The toolbar service worker injects `dock.js`, an isolated shadow-root sidebar host,
-into the selected supported video tab. Its extension-origin iframe runs room.html,
-which owns the WebRTC connection and opt-in media. Collapse slides the same iframe
-out of view; it does not unload or recreate it. The host restores the page margin
-when collapsed or removed. Global host permissions are limited to the four
-supported streaming domains, so worker injection also works after navigation.
+The toolbar worker injects `dock.js`, an isolated shadow-root sidebar, into a
+supported video tab. Its extension-origin `room.html` iframe is a disposable view.
+A private offscreen `engine.html` document owns the room transport, microphone,
+camera, friend audio, chat state and synchronization. Navigating or closing a video
+tab does not deliberately disconnect the room. Leave explicitly ends the call.
+Collapsing keeps the sidebar mounted and restores the video page margin.
 
-Brave may deny third-party-frame IndexedDB access. `library.js` uses typed runtime
-messages to the worker; `library-store.js` owns IndexedDB in that first-party
-extension context. Requests are restricted to extension-origin callers and uploads
-are validated again before storing.
+`engine-view.js` projects extension-owned DOM snapshots to `view.js` over worker
+ports. Local WebRTC connections carry camera previews to each view; friend audio
+plays once in the engine. The streaming page cannot access the extension frame or
+its state. Narrow browser-operation messages let the engine use tabs, storage and
+player injection through the worker; arbitrary code execution is not exposed.
 
-`chrome.storage.session` tracks the single owning tab, whether the room is running,
-and previously enabled media. Guest auto-follow transfers ownership to the new
-video tab and reconnects there. Full page reload restores the same session; closing
-the owning tab clears it. Manual mode requires same-title setup before pairing.
-An unsupported-page toolbar action opens a normal setup tab, never a dialog.
+Brave may deny third-party-frame IndexedDB access. `library.js` uses validated
+messages to `library-store.js` in the worker. `chrome.storage.session` tracks the
+attached video tab and room lifecycle. Navigation rebinds the player while the
+existing peer connection and captured tracks remain alive. An unsupported-page
+toolbar action opens a normal setup tab, never a dialog.
 
 ```mermaid
 flowchart LR
-  A[Your streaming tab] <--> B[Your room window]
-  B <--> |Encrypted WebRTC: audio / camera / ordered data| C[Friend's room window]
-  C <--> D[Friend's streaming tab]
-  E[Public PeerServer rendezvous] -. signed SDP .-> B
-  E -. signed SDP .-> C
-  F[STUN, optional TURN] -. network traversal .-> B
-  F -. network traversal .-> C
+  A[Your video tab and sidebar] <--> B[Your persistent call engine]
+  B <-->|Encrypted WebRTC media and data| C[Friend's persistent call engine]
+  C <--> D[Friend's video tab and sidebar]
+  E[Public rendezvous] -. signaling .-> B
+  E -. signaling .-> C
 ```
 
 ## Pairing and authentication
@@ -63,7 +62,11 @@ are loaded.
 
 ## Synchronization
 
-The host computer orders commands from either participant. Each committed change
+Both participants can change videos, play, pause and seek. The original host
+computer only orders commands internally; it has no special playback privilege.
+A validated video-selection intent opens the same supported URL on the other
+computer, without stopping the call. Expected navigation is tracked to avoid
+selection echoes. The host computer orders commands from either participant. Each committed change
 gets a monotonically increasing sequence number. Guests discard older sequences.
 The host sends a heartbeat every 1.5 seconds. Peer ping/pong estimates RTT and clock
 offset every three seconds. Positions are projected to the present using rate and
@@ -88,8 +91,9 @@ ready. An explicit user pause cancels automatic resume. Live timelines are refus
 
 Voice requests mono, 48 kHz, interactive latency, echo cancellation, noise
 suppression and automatic gain control; Opus is preferred with a 64 kbps target
-cap. Actual settings depend on browser/device support. Video is capped at 640×360,
-20 fps capture and 450 kbps sending. Camera is opt-in, with no screen capture.
+cap. Actual settings depend on browser/device support. Video requests ideal 640×360,
+20 fps capture and caps sending at 450 kbps. Unsupported format constraints retry
+with the selected device and default format. Camera failures leave audio intact. Camera is opt-in, with no screen capture.
 
 Web Audio analyses levels for speaking indicators. The microphone source is never
 connected to local speakers. Friend audio is played once through a dedicated

@@ -7,7 +7,7 @@
 <body>
 <div class="app">
   <main>
-    <header class="topbar"><button id="room-nav" class="wordmark" aria-label="Together home"><span class="brand-mark">t<span>•</span></span>together<span class="brand-period">.</span></button><span class="connection-badge" id="connection-badge"><i></i><span>OFFLINE</span></span><div class="header-tools"><button id="float-camera" class="icon-button" title="Float camera" aria-label="Float camera" data-icon="pip"></button><button id="settings-open" class="icon-button" title="Settings" aria-label="Settings" data-icon="settings"></button><button id="collapse-panel" class="icon-button" title="Collapse sidebar" aria-label="Collapse sidebar" data-icon="chevron"></button></div><span id="rail-initial" hidden>Y</span></header>
+    <header class="topbar"><button id="room-nav" class="wordmark" aria-label="Together home"><span class="brand-mark">t<span>•</span></span>together<span class="brand-period">.</span></button><span class="connection-badge" id="connection-badge"><i></i><span>OFFLINE</span></span><div class="header-tools"><button id="float-camera" class="icon-button" title="Float camera" aria-label="Float camera" data-icon="pip"></button><button id="settings-open" class="icon-button" title="Settings" aria-label="Settings" data-icon="settings"></button><button id="collapse-panel" class="icon-button" title="Collapse sidebar" aria-label="Collapse sidebar" data-icon="chevron"></button></div><span id="rail-initial" hidden>Y</span></header><nav class="workspace-tabs" aria-label="Room workspace"><button id="workspace-watch" aria-pressed="true">Watch & chat</button><button id="workspace-room" aria-pressed="false">Room details</button></nav>
     <section class="intro" id="intro"><div class="eyebrow"><span class="sparkle">✦</span> YOUR LITTLE WATCH ROOM</div><h1>A little <span>closer.</span></h1><p>Same movie. Same moment. Your person.</p></section>
     <section class="room-card" aria-label="Room connection">
       <div class="section-heading"><span><span class="tiny-dot"></span> Make room for two</span><button id="copy-code" class="text-button" disabled>Copy code</button></div>
@@ -35,7 +35,7 @@
         <div class="self-preview"><video id="local-video" autoplay playsinline muted hidden></video><span id="local-avatar">Y</span><span class="self-label">you <i id="local-speaking"></i></span></div>
         <div id="stage-reactions" aria-live="polite"></div>
       </div>
-      <button id="enable-playback" class="playback-unlock" hidden>Tap to hear your friend</button>
+      <p id="camera-status" class="device-status" role="status" hidden></p><button id="enable-playback" class="playback-unlock" hidden>Tap to hear your friend</button>
       <div class="call-controls">
         <button id="mic" class="control-button" aria-label="Enable microphone" aria-pressed="false"><span data-icon="mic"></span><small>Mic off</small></button>
         <button id="camera" class="control-button" aria-label="Enable camera" aria-pressed="false"><span data-icon="camera"></span><small>Camera</small></button>
@@ -69,7 +69,7 @@
 </div>
 <dialog id="settings-dialog"><div class="dialog-heading"><div><div class="eyebrow">MAKE YOURSELF AT HOME</div><h2>Room settings</h2></div><button id="settings-close" class="icon-button" aria-label="Close settings"><span data-icon="close"></span></button></div>
   <label class="field-label" for="mic-device">MICROPHONE</label><select id="mic-device"><option value="">System default</option></select><p class="settings-help">Voice uses Opus, echo cancellation and noise suppression. Headphones help keep the movie out of your mic.</p>
-  <label class="field-label" for="friend-volume">FRIEND’S VOLUME <output id="volume-value">100%</output></label><input id="friend-volume" type="range" min="0" max="100" value="100">
+  <label class="field-label" for="camera-device">CAMERA</label><select id="camera-device"><option value="">System default</option></select><p class="settings-help">Camera errors do not turn off your microphone. Choose a different camera here if the default is unavailable.</p><label class="field-label" for="friend-volume">FRIEND’S VOLUME <output id="volume-value">100%</output></label><input id="friend-volume" type="range" min="0" max="100" value="100">
   <label class="field-label" for="sound-volume">SOUNDBOARD VOLUME <output id="sound-value">35%</output></label><input id="sound-volume" type="range" min="0" max="100" value="35">
   <label class="check-row"><input id="soundboard-enabled" type="checkbox" checked> Play incoming soundboard clips</label>
   <label class="check-row"><input id="cues-enabled" type="checkbox" checked> Join, leave and mute sounds</label>
@@ -80,5 +80,5 @@
   <div class="settings-actions"><button id="reopen-invite" class="small-button">Open a fresh join code</button><button id="new-room" class="text-button danger">New private room · revoke saved invitations</button><button id="settings-save" class="primary-button">Save settings</button></div><p class="settings-help">Pairing and relay changes apply next time you connect.</p>
 </dialog>
 <div id="toast" class="toast" role="status" hidden></div>
-<script type="module" src="src/app.js"></script>
+<script type="module" src="src/view.js"></script>
 </body></html>

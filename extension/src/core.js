@@ -81,7 +81,7 @@ export function validateMessage(m) {
     case 'media': return typeof m.mic === 'boolean' && typeof m.camera === 'boolean';
     case 'sync': return typeof m.enabled === 'boolean';
     case 'buffer': return typeof m.waiting === 'boolean' && typeof m.content === 'string' && m.content.length < 2000;
-    case 'intent': return validState(m.state) && ['play','pause','seek','rate'].includes(m.action);
+    case 'intent': return validState(m.state) && ['play','pause','seek','rate','navigate'].includes(m.action) && (m.action!=='navigate'||(!!safeWatchURL(m.state.url)&&contentIdentity(m.state.url)===m.state.content));
     case 'state': return validState(m.state) && Number.isSafeInteger(m.seq) && m.seq >= 0;
     default: return false;
   }
